@@ -77,7 +77,11 @@ function cellClick(k){
  if(stack){document.querySelector('#message').textContent='Esse espaço está ocupado.';return}
  if(state.inventory[state.turn][state.selectedType]<=0){document.querySelector('#message').textContent='Já não tens peças desse tipo.';return}
  const own=Object.keys(state.cells).filter(c=>state.cells[c].some(p=>p.side===state.turn));
- if(own.length===0&&state.placed[state.turn]===0){/* first placement can be anywhere */}
+ if(own.length===0&&state.placed[state.turn]===0){
+ const enemyExists=Object.values(state.cells).some(s=>s.some(p=>p.side!==state.turn));
+ const touchesEnemy=neighbors(...k.split(',').map(Number)).some(n=>state.cells[n]&&state.cells[n].some(p=>p.side!==state.turn));
+ if(enemyExists&&!touchesEnemy){document.querySelector('#message').textContent='A primeira peça preta deve tocar numa peça branca.';return}
+}
  else if(own.length&& !neighbors(...k.split(',').map(Number)).some(n=>state.cells[n]&&state.cells[n].some(p=>p.side===state.turn))){document.querySelector('#message').textContent='A colocação deve tocar numa peça tua.';return}
  if(state.placed[state.turn]>0&&Object.values(state.cells).some(s=>s.some(p=>p.side!==state.turn))&&neighbors(...k.split(',').map(Number)).some(n=>state.cells[n]&&state.cells[n].some(p=>p.side!==state.turn))){document.querySelector('#message').textContent='A peça nova não deve tocar peças adversárias.';return}
  state.cells[k]=[{side:state.turn,type:state.selectedType}];state.inventory[state.turn][state.selectedType]--;state.placed[state.turn]++;
