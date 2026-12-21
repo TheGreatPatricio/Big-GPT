@@ -4,29 +4,29 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Hive Pocket — MVP</title>
 <style>
-:root{color-scheme:dark;--bg:#11151b;--panel:#1b222b;--muted:#aab4c0;--gold:#e4b85c}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eef2f6;font:15px system-ui,sans-serif}
-header{display:flex;justify-content:space-between;align-items:center;padding:18px 22px;border-bottom:1px solid #303945;gap:12px;flex-wrap:wrap}
+:root{color-scheme:light;--bg:#fff;--panel:#fff;--muted:#666;--gold:#777}
+*{box-sizing:border-box}body{margin:0;background:#fff;color:#222;font:15px system-ui,sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;padding:18px 22px;border-bottom:1px solid #ddd;gap:12px;flex-wrap:wrap}
 h1{font-size:1.2rem;margin:0}header small{color:var(--muted)}
 main{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:16px;padding:16px;max-width:1300px;margin:auto}
-.board-wrap{overflow:auto;background:#151b22;border:1px solid #303945;border-radius:14px;min-height:600px;display:grid;place-items:center}
-#board{position:relative;width:660px;height:610px;flex-shrink:0}
-.hex{position:absolute;width:58px;height:66px;border:1px solid #465260;background:#222b35;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);color:#8f9baa;cursor:pointer;display:grid;place-items:center;font-size:12px}
-.hex:hover{background:#344150}.hex.occupied{border:0}.hex.selected{filter:drop-shadow(0 0 4px var(--gold));background:#55472b}
-.piece{width:100%;height:100%;display:grid;place-items:center;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);font-size:24px;border:2px solid #ffffff25}
-.piece.white{background:#e8dfc7;color:#27313b}.piece.black{background:#111318;color:#f1c15e}.piece .stack{position:absolute;top:3px;right:5px;font-size:10px}
-aside{display:flex;flex-direction:column;gap:12px}.card{background:var(--panel);border:1px solid #303945;border-radius:12px;padding:14px}
-.card h2{font-size:1rem;margin:0 0 10px}.status{font-weight:600;color:var(--gold);margin-bottom:8px}.pieces{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-.piece-btn{background:#28313b;color:#e8edf2;border:1px solid #3b4653;border-radius:8px;padding:8px 6px;cursor:pointer;text-align:left}.piece-btn.active{border-color:var(--gold);background:#453b27}.piece-btn:disabled{opacity:.35;cursor:not-allowed}
+.board-wrap{overflow:auto;background:#fff;border:1px solid #ddd;border-radius:12px;min-height:560px;display:grid;place-items:center}
+#board{position:relative;width:620px;height:520px;flex-shrink:0}
+.hex{position:absolute;width:56px;height:64px;border:1.5px solid #c8c8c8;background:#fff;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);color:#888;cursor:pointer;display:grid;place-items:center;font-size:12px}
+.hex:hover{background:#f5f5f5}.hex.occupied{border:0}.hex.selected{filter:drop-shadow(0 0 2px #888);background:#eee}
+.piece{width:100%;height:100%;display:grid;place-items:center;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);font-size:24px;border:1px solid #999}
+.piece.white{background:#fff;color:#222}.piece.black{background:#222;color:#fff}.piece .stack{position:absolute;top:3px;right:5px;font-size:10px}
+aside{display:flex;flex-direction:column;gap:12px}.card{background:#fff;border:1px solid #ddd;border-radius:10px;padding:14px}
+.card h2{font-size:1rem;margin:0 0 10px}.status{font-weight:600;color:#444;margin-bottom:8px}.pieces{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.piece-btn{background:#fff;color:#222;border:1px solid #d5d5d5;border-radius:7px;padding:8px 6px;cursor:pointer;text-align:left}.piece-btn.active{border-color:#555;background:#f1f1f1}.piece-btn:disabled{opacity:.35;cursor:not-allowed}
 .piece-btn b{display:block;font-size:1.1rem}.piece-btn small{color:var(--muted)}
-button.action{background:#303b48;color:#f2f5f8;border:1px solid #455363;border-radius:8px;padding:9px 12px;cursor:pointer}button.action:hover{background:#3d4b5a}
+button.action{background:#fff;color:#222;border:1px solid #ccc;border-radius:7px;padding:9px 12px;cursor:pointer}button.action:hover{background:#f3f3f3}
 .note{color:var(--muted);font-size:.82rem;line-height:1.5}.legend{display:flex;gap:8px;align-items:center;font-size:.85rem;color:var(--muted)}.dot{width:12px;height:12px;border-radius:50%}
 @media(max-width:850px){main{grid-template-columns:1fr}.board-wrap{min-height:520px}aside{display:grid;grid-template-columns:1fr 1fr}}
 @media(max-width:540px){aside{display:flex}header{padding:14px}main{padding:8px}}
 </style>
 </head>
 <body>
-<header><div><h1>🐝 Hive Pocket</h1><small>MVP — dois jogadores no mesmo ecrã</small></div><button class="action" id="reset">Reiniciar partida</button></header>
+<header><div><h1>Hive Pocket</h1><small>MVP — dois jogadores no mesmo ecrã</small></div><button class="action" id="reset">Reiniciar partida</button></header>
 <main>
 <section class="board-wrap"><div id="board" aria-label="Tabuleiro hexagonal"></div></section>
 <aside>
@@ -52,7 +52,7 @@ function renderBoard(){
  for(let q=-radius;q<=radius;q++)for(let r=-radius;r<=radius;r++){
   if(Math.abs(q+r)>radius)continue;
   const k=key(q,r),el=document.createElement('button');el.className='hex';el.dataset.key=k;
-  const x=330+58*(Math.sqrt(3)*(q+r/2)),y=300+66*(1.5*r);
+  const x=310+55*(q+r/2),y=260+48*r;
   el.style.left=(x-29)+'px';el.style.top=(y-33)+'px';
   const stack=state.cells[k];
   if(stack&&stack.length){el.classList.add('occupied');const p=stack[stack.length-1];el.innerHTML='<div class="piece '+p.side+'">'+types.find(t=>t.id===p.type).glyph+(stack.length>1?'<span class="stack">'+stack.length+'</span>':'')+'</div>'}
@@ -79,7 +79,7 @@ function cellClick(k){
  const own=Object.keys(state.cells).filter(c=>state.cells[c].some(p=>p.side===state.turn));
  if(own.length===0&&state.placed[state.turn]===0){/* first placement can be anywhere */}
  else if(own.length&& !neighbors(...k.split(',').map(Number)).some(n=>state.cells[n]&&state.cells[n].some(p=>p.side===state.turn))){document.querySelector('#message').textContent='A colocação deve tocar numa peça tua.';return}
- if(Object.values(state.cells).some(s=>s.some(p=>p.side!==state.turn))&&neighbors(...k.split(',').map(Number)).some(n=>state.cells[n]&&state.cells[n].some(p=>p.side!==state.turn))){document.querySelector('#message').textContent='A peça nova não deve tocar peças adversárias.';return}
+ if(state.placed[state.turn]>0&&Object.values(state.cells).some(s=>s.some(p=>p.side!==state.turn))&&neighbors(...k.split(',').map(Number)).some(n=>state.cells[n]&&state.cells[n].some(p=>p.side!==state.turn))){document.querySelector('#message').textContent='A peça nova não deve tocar peças adversárias.';return}
  state.cells[k]=[{side:state.turn,type:state.selectedType}];state.inventory[state.turn][state.selectedType]--;state.placed[state.turn]++;
  finishTurn('Peça colocada.');
 }
