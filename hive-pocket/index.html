@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hive Pocket — MVP</title>
+<style>
+:root{color-scheme:dark;--bg:#11151b;--panel:#1b222b;--muted:#aab4c0;--gold:#e4b85c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eef2f6;font:15px system-ui,sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;padding:18px 22px;border-bottom:1px solid #303945;gap:12px;flex-wrap:wrap}
+h1{font-size:1.2rem;margin:0}header small{color:var(--muted)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:16px;padding:16px;max-width:1300px;margin:auto}
+.board-wrap{overflow:auto;background:#151b22;border:1px solid #303945;border-radius:14px;min-height:600px;display:grid;place-items:center}
+#board{position:relative;width:660px;height:610px;flex-shrink:0}
+.hex{position:absolute;width:58px;height:66px;border:1px solid #465260;background:#222b35;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);color:#8f9baa;cursor:pointer;display:grid;place-items:center;font-size:12px}
+.hex:hover{background:#344150}.hex.occupied{border:0}.hex.selected{filter:drop-shadow(0 0 4px var(--gold));background:#55472b}
+.piece{width:100%;height:100%;display:grid;place-items:center;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);font-size:24px;border:2px solid #ffffff25}
+.piece.white{background:#e8dfc7;color:#27313b}.piece.black{background:#111318;color:#f1c15e}.piece .stack{position:absolute;top:3px;right:5px;font-size:10px}
+aside{display:flex;flex-direction:column;gap:12px}.card{background:var(--panel);border:1px solid #303945;border-radius:12px;padding:14px}
+.card h2{font-size:1rem;margin:0 0 10px}.status{font-weight:600;color:var(--gold);margin-bottom:8px}.pieces{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.piece-btn{background:#28313b;color:#e8edf2;border:1px solid #3b4653;border-radius:8px;padding:8px 6px;cursor:pointer;text-align:left}.piece-btn.active{border-color:var(--gold);background:#453b27}.piece-btn:disabled{opacity:.35;cursor:not-allowed}
+.piece-btn b{display:block;font-size:1.1rem}.piece-btn small{color:var(--muted)}
+button.action{background:#303b48;color:#f2f5f8;border:1px solid #455363;border-radius:8px;padding:9px 12px;cursor:pointer}button.action:hover{background:#3d4b5a}
+.note{color:var(--muted);font-size:.82rem;line-height:1.5}.legend{display:flex;gap:8px;align-items:center;font-size:.85rem;color:var(--muted)}.dot{width:12px;height:12px;border-radius:50%}
+@media(max-width:850px){main{grid-template-columns:1fr}.board-wrap{min-height:520px}aside{display:grid;grid-template-columns:1fr 1fr}}
+@media(max-width:540px){aside{display:flex}header{padding:14px}main{padding:8px}}
+</style>
+</head>
+<body>
+<header><div><h1>🐝 Hive Pocket</h1><small>MVP — dois jogadores no mesmo ecrã</small></div><button class="action" id="reset">Reiniciar partida</button></header>
+<main>
+<section class="board-wrap"><div id="board" aria-label="Tabuleiro hexagonal"></div></section>
+<aside>
+<div class="card"><h2>Partida</h2><div class="status" id="turn">Turno: Brancas</div><div class="legend"><span class="dot" style="background:#e8dfc7"></span>Brancas <span class="dot" style="background:#111318;border:1px solid #777"></span>Pretas</div><p class="note" id="message">Escolhe uma peça e coloca-a num hexágono vazio.</p></div>
+<div class="card"><h2>Peças — <span id="side">Brancas</span></h2><div class="pieces" id="pieces"></div></div>
+<div class="card"><h2>Controlos</h2><p class="note">Seleciona uma peça disponível, depois um espaço do tabuleiro. Para mover, clica numa peça tua no tabuleiro e escolhe um destino vazio. Este MVP inclui colocação, seleção e movimento básico; validação completa das regras especiais será implementada por etapas.</p><button class="action" id="cancel">Cancelar seleção</button></div>
+</aside>
+</main>
+<script>
+const types=[
+ {id:'queen',name:'Abelha-Rainha',glyph:'♛',qty:1},{id:'beetle',name:'Escaravelho',glyph:'♟',qty:2},
+ {id:'spider',name:'Aranha',glyph:'🕷',qty:2},{id:'ant',name:'Formiga',glyph:'♧',qty:3},
+ {id:'grasshopper',name:'Gafanhoto',glyph:'✣',qty:3},{id:'mosquito',name:'Mosquito',glyph:'✺',qty:1},
+ {id:'ladybug',name:'Joaninha',glyph:'✿',qty:1},{id:'pillbug',name:'Formiga-obreira',glyph:'✤',qty:1}
+];
+const radius=5, board=document.querySelector('#board');
+let state={turn:'white',cells:{},inventory:{white:{},black:{}},selectedType:'queen',selectedCell:null,placed:{white:0,black:0}};
+for(const side of ['white','black'])for(const t of types)state.inventory[side][t.id]=t.qty;
+function key(q,r){return q+','+r}
+function neighbors(q,r){return [[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]].map(([a,b])=>key(q+a,r+b))}
+function renderBoard(){
+ board.innerHTML='';
+ for(let q=-radius;q<=radius;q++)for(let r=-radius;r<=radius;r++){
+  if(Math.abs(q+r)>radius)continue;
+  const k=key(q,r),el=document.createElement('button');el.className='hex';el.dataset.key=k;
+  const x=330+58*(Math.sqrt(3)*(q+r/2)),y=300+66*(1.5*r);
+  el.style.left=(x-29)+'px';el.style.top=(y-33)+'px';
+  const stack=state.cells[k];
+  if(stack&&stack.length){el.classList.add('occupied');const p=stack[stack.length-1];el.innerHTML='<div class="piece '+p.side+'">'+types.find(t=>t.id===p.type).glyph+(stack.length>1?'<span class="stack">'+stack.length+'</span>':'')+'</div>'}
+  else el.textContent='';
+  if(state.selectedCell===k)el.classList.add('selected');
+  el.onclick=()=>cellClick(k);board.appendChild(el);
+ }
+}
+function renderPieces(){
+ const root=document.querySelector('#pieces');root.innerHTML='';
+ for(const t of types){const n=state.inventory[state.turn][t.id],b=document.createElement('button');b.className='piece-btn'+(state.selectedType===t.id&&!state.selectedCell?' active':'');b.disabled=n===0;b.innerHTML='<b>'+t.glyph+' '+t.name+'</b><small>Disponíveis: '+n+'</small>';b.onclick=()=>{state.selectedType=t.id;state.selectedCell=null;render()};root.appendChild(b)}
+ document.querySelector('#side').textContent=state.turn==='white'?'Brancas':'Pretas';
+ document.querySelector('#turn').textContent='Turno: '+(state.turn==='white'?'Brancas':'Pretas');
+}
+function cellClick(k){
+ const stack=state.cells[k];
+ if(state.selectedCell){const from=state.selectedCell;if(k===from){state.selectedCell=null;render();return}
+ if(!stack){state.cells[k]=state.cells[from];delete state.cells[from];state.selectedCell=null;finishTurn('Peça movida.');return}
+ if(stack&&stack[stack.length-1].side===state.turn){state.selectedCell=k;render();return}
+ }
+ if(stack&&stack[stack.length-1].side===state.turn){state.selectedCell=k;render();document.querySelector('#message').textContent='Peça selecionada. Escolhe um espaço vazio para mover.';return}
+ if(stack){document.querySelector('#message').textContent='Esse espaço está ocupado.';return}
+ if(state.inventory[state.turn][state.selectedType]<=0){document.querySelector('#message').textContent='Já não tens peças desse tipo.';return}
+ const own=Object.keys(state.cells).filter(c=>state.cells[c].some(p=>p.side===state.turn));
+ if(own.length===0&&state.placed[state.turn]===0){/* first placement can be anywhere */}
+ else if(own.length&& !neighbors(...k.split(',').map(Number)).some(n=>state.cells[n]&&state.cells[n].some(p=>p.side===state.turn))){document.querySelector('#message').textContent='A colocação deve tocar numa peça tua.';return}
+ if(Object.values(state.cells).some(s=>s.some(p=>p.side!==state.turn))&&neighbors(...k.split(',').map(Number)).some(n=>state.cells[n]&&state.cells[n].some(p=>p.side!==state.turn))){document.querySelector('#message').textContent='A peça nova não deve tocar peças adversárias.';return}
+ state.cells[k]=[{side:state.turn,type:state.selectedType}];state.inventory[state.turn][state.selectedType]--;state.placed[state.turn]++;
+ finishTurn('Peça colocada.');
+}
+function finishTurn(msg){state.turn=state.turn==='white'?'black':'white';state.selectedType=types.find(t=>state.inventory[state.turn][t.id]>0)?.id||'queen';document.querySelector('#message').textContent=msg;render()}
+function render(){renderBoard();renderPieces()}
+document.querySelector('#reset').onclick=()=>{if(confirm('Reiniciar a partida?')){state={turn:'white',cells:{},inventory:{white:{},black:{}},selectedType:'queen',selectedCell:null,placed:{white:0,black:0}};for(const s of ['white','black'])for(const t of types)state.inventory[s][t.id]=t.qty;document.querySelector('#message').textContent='Partida reiniciada.';render()}};
+document.querySelector('#cancel').onclick=()=>{state.selectedCell=null;render()};
+render();
+</script>
+</body></html>
