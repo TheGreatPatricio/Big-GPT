@@ -1,0 +1,1001 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Hive Pocket</title>
+<style>
+:root{
+  color-scheme:light;
+  --bg:#e4e7ec;
+  --board-bg:#eaedf2;
+  --hex-empty:#f2f4f8;
+  --hex-border:#d0d7e2;
+  --panel:#ffffff;
+  --text:#1d2026;
+  --muted:#5c6472;
+  --last-move:rgba(205,210,106,0.55);
+  --illegal:#ef4444;
+  --win:#16a34a;
+  --lose:#dc2626;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,-apple-system,sans-serif;overscroll-behavior:none}
+header{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;background:var(--panel);border-bottom:1px solid #cbd2dc;gap:12px;flex-wrap:wrap}
+h1{font-size:1.15rem;margin:0}
+header small{color:var(--muted)}
+.header-actions{display:flex;gap:8px;align-items:center}
+.turn-pill{padding:6px 12px;border-radius:999px;font-weight:700;font-size:.88rem;border:1.5px solid #222;transition:all .2s ease}
+.turn-pill.white{background:#fff;color:#111;border-color:#9aa3b2}
+.turn-pill.black{background:#181a1f;color:#fff;border-color:#000}
+
+main{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:14px;padding:14px;max-width:1320px;margin:auto}
+.board-wrap{
+  overflow:hidden;
+  background:var(--board-bg);
+  border:none;
+  border-radius:0;
+  min-height:560px;
+  display:grid;
+  place-items:center;
+  touch-action:none;
+  position:relative;
+  width:100%;
+}
+#board{position:relative;width:640px;height:540px;flex-shrink:0;user-select:none;transition:transform 0.3s ease;}
+
+.hex{
+  position:absolute;
+  width:56px;
+  height:64.66px;
+  background:var(--hex-empty);
+  clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);
+  cursor:pointer;
+  display:grid;
+  place-items:center;
+  padding:0;
+  border:0;
+  outline:0;
+  transition:background .12s ease, transform .12s ease;
+  box-shadow:inset 0 0 0 1.5px var(--hex-border);
+}
+.hex::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);
+  pointer-events:none;
+  border:1.2px solid rgba(160,175,195,.4);
+}
+.hex:hover{background:#e8ecf2}
+.hex.last-move{background:var(--last-move)}
+.hex.selected{background:#f7e46c}
+.hex.illegal{
+  background:var(--illegal)!important;
+  animation:shake .24s ease;
+}
+@keyframes shake{
+  0%,100%{transform:translateX(0)}
+  25%{transform:translateX(-4px)}
+  75%{transform:translateX(4px)}
+}
+
+/* Pontos estilo chess.com para jogadas válidas */
+.hex.valid-move::after{
+  content:"";
+  position:absolute;
+  width:16px;
+  height:16px;
+  border-radius:50%;
+  background:rgba(30,41,59,0.28);
+  pointer-events:none;
+  z-index:4;
+}
+.hex.valid-move.occupied::after{
+  width:42px;
+  height:42px;
+  background:transparent;
+  border:4px solid rgba(22,163,74,0.65);
+}
+
+.piece{
+  width:52px;
+  height:60px;
+  display:grid;
+  place-items:center;
+  clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);
+  font-size:24px;
+  position:relative;
+  z-index:2;
+  transition:transform .4s ease, background .25s ease;
+  user-select:none;
+  touch-action:none;
+}
+.piece.white{
+  background:#ffffff;
+  color:#181a1f;
+  filter:drop-shadow(0 1px 1px rgba(0,0,0,.28));
+}
+.piece.black{
+  background:#1b1d22;
+  color:#f9fafb;
+  filter:drop-shadow(0 1px 1px rgba(0,0,0,.4));
+}
+.piece .stack{
+  position:absolute;
+  top:5px;
+  right:8px;
+  font-size:10px;
+  font-weight:800;
+  line-height:1;
+  background:rgba(245,158,11,.95);
+  color:#111;
+  padding:2px 4px;
+  border-radius:999px;
+}
+.piece.queen-lost{
+  background:var(--lose)!important;
+  color:#fff!important;
+  transform:rotate(90deg);
+}
+.piece.queen-won{
+  background:var(--win)!important;
+  color:#fff!important;
+}
+
+#drag-ghost{
+  position:fixed;
+  pointer-events:none;
+  z-index:9999;
+  transform:translate(-50%,-50%) scale(1.08);
+  display:none;
+}
+
+aside{display:flex;flex-direction:column;gap:12px}
+.card{background:var(--panel);border:1px solid #cbd2dc;border-radius:12px;padding:13px}
+.card h2{font-size:.95rem;margin:0 0 8px}
+.status{font-weight:700;font-size:.95rem;margin-bottom:6px}
+.status.game-over{color:var(--lose)}
+.pieces{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+
+.piece-btn{
+  border-radius:8px;
+  padding:8px 7px;
+  cursor:pointer;
+  text-align:left;
+  border:1.5px solid #cbd2dc;
+  transition:all .15s ease;
+  touch-action:none;
+}
+.piece-btn.turn-white{background:#fff;color:#111;border-color:#c6cdd8}
+.piece-btn.turn-black{background:#1d2026;color:#f8fafc;border-color:#0f1115}
+.piece-btn.turn-white.active{border-color:#111;box-shadow:0 0 0 2px #111;background:#f3f4f6}
+.piece-btn.turn-black.active{border-color:#f59e0b;box-shadow:0 0 0 2px #f59e0b;background:#2a2e37}
+.piece-btn:disabled{opacity:.3;cursor:not-allowed}
+.piece-btn b{display:block;font-size:.92rem;line-height:1.2}
+.piece-btn small{font-size:.75rem;opacity:.75}
+
+button.action{
+  background:#fff;
+  color:#1d2026;
+  border:1px solid #b9c1cd;
+  border-radius:8px;
+  padding:8px 12px;
+  cursor:pointer;
+  font-weight:600;
+}
+button.action:hover{background:#f1f4f8}
+.note{color:var(--muted);font-size:.82rem;line-height:1.45;margin:6px 0 0}
+.banner-gameover{
+  display:none;
+  margin-top:8px;
+  padding:10px;
+  border-radius:8px;
+  background:#fee2e2;
+  color:#991b1b;
+  font-weight:700;
+  font-size:.9rem;
+}
+.banner-gameover.show{display:block}
+.banner-gameover.draw{background:#fef3c7;color:#92400e}
+
+@media(max-width:860px){
+  main{grid-template-columns:1fr;padding:8px;gap:10px}
+  .board-wrap{min-height:430px}
+  aside{display:grid;grid-template-columns:1fr 1fr}
+}
+@media(max-width:560px){
+  aside{display:flex}
+  header{padding:10px 12px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Hive Pocket</h1>
+    <small>Loop completo — regras oficiais, arrastar &amp; tocar</small>
+  </div>
+  <div class="header-actions">
+    <div id="turn-pill" class="turn-pill white">Turno: Brancas</div>
+    <button class="action" id="reset">Reiniciar</button>
+  </div>
+</header>
+
+<main>
+  <section class="board-wrap" id="board-wrap" style="background: #eaedf2; overflow: hidden; border: none; border-radius: 0;">
+    <div id="board" aria-label="Tabuleiro hexagonal" style="transition: transform 0.3s ease;"></div>
+  </section>
+
+  <aside>
+    <div class="card">
+      <h2>Partida</h2>
+      <div class="status" id="turn">Turno: Brancas</div>
+      <p class="note" id="message">Início do turno: escolhe uma peça no inventário ou no tabuleiro para ver as jogadas possíveis.</p>
+      <div id="gameover-banner" class="banner-gameover"></div>
+    </div>
+
+    <div class="card">
+      <h2>Peças — <span id="side">Brancas</span></h2>
+      <div class="pieces" id="pieces"></div>
+    </div>
+
+    <div class="card">
+      <h2>Controlos</h2>
+      <p class="note">
+        <strong>Colocar:</strong> toca numa peça abaixo e depois num hexágono com ponto.<br>
+        <strong>Mover:</strong> toca (ou arrasta) uma peça tua no tabuleiro para um dos pontos sugeridos.<br>
+        Hexágono vermelho + vibração = jogada ilegal.
+      </p>
+      <button class="action" id="cancel" style="margin-top:8px;width:100%">Cancelar seleção</button>
+    </div>
+  </aside>
+</main>
+
+<div id="drag-ghost" class="piece"></div>
+
+<script>
+const TYPES = [
+  { id: 'queen',       name: 'Rainha',       glyph: '♛', qty: 1 },
+  { id: 'beetle',      name: 'Escaravelho',  glyph: '●', qty: 2 },
+  { id: 'spider',      name: 'Aranha',       glyph: '🕷', qty: 2 },
+  { id: 'ant',         name: 'Formiga',      glyph: '♧', qty: 3 },
+  { id: 'grasshopper', name: 'Gafanhoto',    glyph: '✣', qty: 3 },
+  { id: 'mosquito',    name: 'Mosquito',     glyph: '✺', qty: 1 },
+  { id: 'ladybug',     name: 'Joaninha',     glyph: '✿', qty: 1 }
+];
+const TYPE_MAP = Object.fromEntries(TYPES.map(t => [t.id, t]));
+const DIRS = [[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]];
+const HEX_R = 37.33; // mantém o espaçamento que gostaste
+const HEX_W = HEX_R * 2;
+const HEX_H = HEX_R * Math.sqrt(3);
+
+const boardEl = document.querySelector('#board');
+const ghostEl = document.querySelector('#drag-ghost');
+
+let state;
+const isMobile = window.matchMedia('(pointer: coarse)').matches || ('ontouchstart' in window && navigator.maxTouchPoints > 0);
+let mode = null; // null | 'place' | 'move'
+let validTargets = new Set();
+let drag = null;
+let boardOffset = { x: 0, y: 0 };
+let boardScale = 1;
+
+function axialToPixel(q, r) {
+  return {
+    x: HEX_R * 1.5 * q,
+    y: HEX_R * Math.sqrt(3) * (r + q / 2)
+  };
+}
+
+function adjustBoardViewport() {
+  const occ = occupiedKeys();
+  if (occ.length === 0) {
+    boardOffset = { x: 0, y: 0 };
+    boardScale = 1;
+    boardEl.style.transform = 'scale(1)';
+    return;
+  }
+
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const k of occ) {
+    const [q, r] = parseKey(k);
+    const { x, y } = axialToPixel(q, r);
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  }
+
+  const container = document.querySelector('#board-wrap');
+  const cw = container.clientWidth || 640;
+  const ch = container.clientHeight || 540;
+  const bw = boardEl.clientWidth || 640;
+  const bh = boardEl.clientHeight || 540;
+  const margin = HEX_W; // margem mínima de 1 hexágono
+
+  // Verifica onde está cada extremidade da colmeia em relação à janela visível atual
+  const leftScreen   = (cw / 2) + (minX - HEX_R + boardOffset.x) * boardScale;
+  const rightScreen  = (cw / 2) + (maxX + HEX_R + boardOffset.x) * boardScale;
+  const topScreen    = (ch / 2) + (minY - HEX_H / 2 + boardOffset.y) * boardScale;
+  const bottomScreen = (ch / 2) + (maxY + HEX_H / 2 + boardOffset.y) * boardScale;
+
+  const needsAdjustment =
+    leftScreen < margin ||
+    rightScreen > cw - margin ||
+    topScreen < margin ||
+    bottomScreen > ch - margin;
+
+  // Só mexe na câmara se alguma peça estiver a 1 hexágono ou menos da borda!
+  if (!needsAdjustment) return;
+
+  const contentW = (maxX - minX) + HEX_W * 3.5;
+  const contentH = (maxY - minY) + HEX_H * 3.5;
+  const centerX = (minX + maxX) / 2;
+  const centerY = (minY + maxY) / 2;
+
+  const scaleW = cw / contentW;
+  const scaleH = ch / contentH;
+  const targetScale = Math.max(0.35, Math.min(1, scaleW, scaleH));
+
+  boardScale = targetScale;
+  boardOffset.x = -centerX;
+  boardOffset.y = -centerY;
+  boardEl.style.transform = `scale(${boardScale})`;
+  boardEl.style.transformOrigin = 'center center';
+}
+
+function initState() {
+  state = {
+    turn: 'white',
+    cells: {},
+    inventory: { white: {}, black: {} },
+    placed: { white: 0, black: 0 },
+    selectedType: null,
+    selectedCell: null,
+    lastMove: null,
+    winner: null
+  };
+  for (const s of ['white', 'black']) {
+    for (const t of TYPES) state.inventory[s][t.id] = t.qty;
+  }
+  mode = null;
+  adjustBoardViewport();
+  recomputeValid();
+}
+
+function key(q, r) { return q + ',' + r; }
+function parseKey(k) { return k.split(',').map(Number); }
+function neighborKeys(k) {
+  const [q, r] = parseKey(k);
+  return DIRS.map(([dq, dr]) => key(q + dq, r + dr));
+}
+function inBounds(k) {
+  return true; // Mapa infinito: as coordenadas axiais não têm borda fixa
+}
+function topPiece(k, cells = state.cells) {
+  const s = cells[k];
+  return s && s.length ? s[s.length - 1] : null;
+}
+function hasSide(k, side, cells = state.cells) {
+  const s = cells[k];
+  return !!(s && s.some(p => p.side === side));
+}
+function cloneCells(cells) {
+  const copy = {};
+  for (const k in cells) copy[k] = cells[k].slice();
+  return copy;
+}
+function occupiedKeys(cells = state.cells) {
+  return Object.keys(cells).filter(k => cells[k] && cells[k].length > 0);
+}
+
+function isHiveConnected(cells) {
+  const occ = occupiedKeys(cells);
+  if (occ.length <= 1) return true;
+  const visited = new Set([occ[0]]);
+  const queue = [occ[0]];
+  while (queue.length) {
+    const cur = queue.shift();
+    for (const n of neighborKeys(cur)) {
+      if (cells[n] && cells[n].length && !visited.has(n)) {
+        visited.add(n);
+        queue.push(n);
+      }
+    }
+  }
+  return visited.size === occ.length;
+}
+
+function canLiftFrom(fromKey) {
+  const stack = state.cells[fromKey];
+  if (!stack || !stack.length) return false;
+  if (stack.length > 1) return true;
+  const tmp = cloneCells(state.cells);
+  tmp[fromKey].pop();
+  if (!tmp[fromKey].length) delete tmp[fromKey];
+  return isHiveConnected(tmp);
+}
+
+function canSlide(fromKey, toKey, cells) {
+  if (!inBounds(toKey)) return false;
+  if (cells[toKey] && cells[toKey].length) return false;
+  const [fq, fr] = parseKey(fromKey);
+  const [tq, tr] = parseKey(toKey);
+  const idx = DIRS.findIndex(([dq, dr]) => fq + dq === tq && fr + dr === tr);
+  if (idx === -1) return false;
+  const left = key(fq + DIRS[(idx + 5) % 6][0], fr + DIRS[(idx + 5) % 6][1]);
+  const right = key(fq + DIRS[(idx + 1) % 6][0], fr + DIRS[(idx + 1) % 6][1]);
+  const hasL = !!(cells[left] && cells[left].length);
+  const hasR = !!(cells[right] && cells[right].length);
+  return hasL !== hasR;
+}
+
+function queenOnBoard(side) {
+  return state.inventory[side].queen === 0;
+}
+
+function mustPlaceQueen(side) {
+  return !queenOnBoard(side) && state.placed[side] >= 3;
+}
+
+function getValidPlacements(side, typeId) {
+  const res = new Set();
+  if (state.winner || state.inventory[side][typeId] <= 0) return res;
+  if (mustPlaceQueen(side) && typeId !== 'queen') return res;
+
+  const occ = occupiedKeys();
+  if (occ.length === 0) {
+    res.add(key(0, 0));
+    return res;
+  }
+  const enemy = side === 'white' ? 'black' : 'white';
+  const myPlaced = state.placed[side];
+
+  const candidates = new Set();
+  for (const k of occ) {
+    for (const n of neighborKeys(k)) {
+      if (inBounds(n) && !state.cells[n]) candidates.add(n);
+    }
+  }
+
+  for (const k of candidates) {
+    if (myPlaced === 0) {
+      if (neighborKeys(k).some(n => hasSide(n, enemy))) res.add(k);
+    } else {
+      const touchesOwn = neighborKeys(k).some(n => topPiece(n)?.side === side);
+      const touchesEnemy = neighborKeys(k).some(n => topPiece(n)?.side === enemy);
+      if (touchesOwn && !touchesEnemy) res.add(k);
+    }
+  }
+  return res;
+}
+
+function getSlideMovesBySteps(fromKey, cells, maxSteps, exactSteps = null) {
+  const results = new Set();
+  const baseCells = cloneCells(cells);
+  baseCells[fromKey].pop();
+  if (!baseCells[fromKey].length) delete baseCells[fromKey];
+
+  if (exactSteps !== null) {
+    const visited = new Set([fromKey]);
+    function dfs(cur, steps) {
+      if (steps === exactSteps) {
+        results.add(cur);
+        return;
+      }
+      for (const n of neighborKeys(cur)) {
+        if (!visited.has(n) && canSlide(cur, n, baseCells)) {
+          visited.add(n);
+          dfs(n, steps + 1);
+          visited.delete(n);
+        }
+      }
+    }
+    dfs(fromKey, 0);
+    return results;
+  }
+
+  const visited = new Set([fromKey]);
+  const queue = [[fromKey, 0]];
+  while (queue.length) {
+    const [cur, dist] = queue.shift();
+    if (dist > 0) results.add(cur);
+    if (dist === maxSteps) continue;
+    for (const n of neighborKeys(cur)) {
+      if (!visited.has(n) && canSlide(cur, n, baseCells)) {
+        visited.add(n);
+        queue.push([n, dist + 1]);
+      }
+    }
+  }
+  return results;
+}
+
+function getBeetleMoves(fromKey, cells) {
+  const res = new Set();
+  const baseCells = cloneCells(cells);
+  const fromHeight = baseCells[fromKey].length - 1;
+  baseCells[fromKey].pop();
+  if (!baseCells[fromKey].length) delete baseCells[fromKey];
+
+  for (const n of neighborKeys(fromKey)) {
+    if (!inBounds(n)) continue;
+    const targetHeight = (baseCells[n] && baseCells[n].length) || 0;
+    if (fromHeight > 0 || targetHeight > 0) {
+      res.add(n);
+    } else if (canSlide(fromKey, n, baseCells)) {
+      res.add(n);
+    }
+  }
+  return res;
+}
+
+function getGrasshopperMoves(fromKey, cells) {
+  const res = new Set();
+  const [fq, fr] = parseKey(fromKey);
+  for (const [dq, dr] of DIRS) {
+    let q = fq + dq, r = fr + dr, jumped = 0;
+    while (cells[key(q, r)] && cells[key(q, r)].length) {
+      jumped++;
+      q += dq; r += dr;
+    }
+    const dest = key(q, r);
+    if (jumped >= 1 && inBounds(dest)) res.add(dest);
+  }
+  return res;
+}
+
+function getLadybugMoves(fromKey, cells) {
+  const res = new Set();
+  const baseCells = cloneCells(cells);
+  baseCells[fromKey].pop();
+  if (!baseCells[fromKey].length) delete baseCells[fromKey];
+
+  for (const s1 of neighborKeys(fromKey)) {
+    if (!(baseCells[s1] && baseCells[s1].length)) continue;
+    for (const s2 of neighborKeys(s1)) {
+      if (s2 === fromKey || !(baseCells[s2] && baseCells[s2].length)) continue;
+      for (const s3 of neighborKeys(s2)) {
+        if (s3 !== fromKey && inBounds(s3) && !(baseCells[s3] && baseCells[s3].length)) {
+          res.add(s3);
+        }
+      }
+    }
+  }
+  return res;
+}
+
+function getMovesForType(fromKey, typeId, cells) {
+  switch (typeId) {
+    case 'queen':
+      return getSlideMovesBySteps(fromKey, cells, 1);
+    case 'ant':
+      return getSlideMovesBySteps(fromKey, cells, 999);
+    case 'spider':
+      return getSlideMovesBySteps(fromKey, cells, 3, 3);
+    case 'beetle':
+      return getBeetleMoves(fromKey, cells);
+    case 'grasshopper':
+      return getGrasshopperMoves(fromKey, cells);
+    case 'ladybug':
+      return getLadybugMoves(fromKey, cells);
+    case 'mosquito': {
+      if (cells[fromKey] && cells[fromKey].length > 1) return getBeetleMoves(fromKey, cells);
+      const res = new Set();
+      for (const n of neighborKeys(fromKey)) {
+        const adj = topPiece(n, cells);
+        if (adj && adj.type !== 'mosquito') {
+          for (const m of getMovesForType(fromKey, adj.type, cells)) res.add(m);
+        }
+      }
+      return res;
+    }
+    default:
+      return new Set();
+  }
+}
+
+function getValidMoves(fromKey) {
+  if (state.winner) return new Set();
+  const top = topPiece(fromKey);
+  if (!top || top.side !== state.turn) return new Set();
+  if (!queenOnBoard(state.turn)) return new Set();
+  if (!canLiftFrom(fromKey)) return new Set();
+  return getMovesForType(fromKey, top.type, state.cells);
+}
+
+function recomputeValid() {
+  if (state.winner) { validTargets = new Set(); return; }
+  if (mode === 'move' && state.selectedCell) {
+    validTargets = getValidMoves(state.selectedCell);
+  } else if (mode === 'place' && state.selectedType) {
+    validTargets = getValidPlacements(state.turn, state.selectedType);
+  } else {
+    validTargets = new Set();
+  }
+}
+
+function findQueenCell(side) {
+  for (const k of occupiedKeys()) {
+    if (state.cells[k].some(p => p.side === side && p.type === 'queen')) return k;
+  }
+  return null;
+}
+
+function isQueenSurrounded(side) {
+  const qk = findQueenCell(side);
+  if (!qk) return false;
+  return neighborKeys(qk).every(n => state.cells[n] && state.cells[n].length > 0);
+}
+
+function triggerIllegal(hexKey, msg) {
+  if (navigator.vibrate) navigator.vibrate([45, 30, 45]);
+  document.querySelector('#message').textContent = msg;
+  const el = boardEl.querySelector(`.hex[data-key="${hexKey}"]`);
+  if (el) {
+    el.classList.remove('illegal');
+    void el.offsetWidth;
+    el.classList.add('illegal');
+    setTimeout(() => el.classList.remove('illegal'), 380);
+  }
+}
+
+function checkGameOver() {
+  const whiteLost = isQueenSurrounded('white');
+  const blackLost = isQueenSurrounded('black');
+  if (whiteLost && blackLost) state.winner = 'draw';
+  else if (whiteLost) state.winner = 'black';
+  else if (blackLost) state.winner = 'white';
+}
+
+function finishTurn(msg) {
+  checkGameOver();
+  if (state.winner) {
+    state.selectedCell = null;
+    validTargets = new Set();
+    render();
+    return;
+  }
+  state.turn = state.turn === 'white' ? 'black' : 'white';
+  state.selectedCell = null;
+  state.selectedType = null;
+  mode = null;
+  if (mustPlaceQueen(state.turn)) {
+    msg += ' Atenção: tens de colocar a Abelha-Rainha neste turno!';
+  }
+  adjustBoardViewport();
+  recomputeValid();
+  document.querySelector('#message').textContent = msg;
+  render();
+}
+
+function applyPlace(typeId, toKey) {
+  const allowed = getValidPlacements(state.turn, typeId);
+  if (!allowed.has(toKey)) {
+    if (mustPlaceQueen(state.turn) && typeId !== 'queen') {
+      triggerIllegal(toKey, 'Tens de colocar a Abelha-Rainha até ao 4.º turno!');
+    } else {
+      triggerIllegal(toKey, 'Colocação ilegal nesse hexágono.');
+    }
+    return false;
+  }
+  state.cells[toKey] = [{ side: state.turn, type: typeId }];
+  state.inventory[state.turn][typeId]--;
+  state.placed[state.turn]++;
+  state.lastMove = { from: null, to: toKey };
+  finishTurn(`${TYPE_MAP[typeId].name} colocada.`);
+  return true;
+}
+
+function applyMove(fromKey, toKey) {
+  if (!queenOnBoard(state.turn)) {
+    triggerIllegal(toKey, 'Coloca a tua Abelha-Rainha antes de mover peças.');
+    return false;
+  }
+  if (!canLiftFrom(fromKey)) {
+    triggerIllegal(toKey, 'Jogada ilegal: partiria a colmeia em dois!');
+    return false;
+  }
+  const allowed = getValidMoves(fromKey);
+  if (!allowed.has(toKey)) {
+    triggerIllegal(toKey, 'Movimento ilegal para essa peça.');
+    return false;
+  }
+  const piece = state.cells[fromKey].pop();
+  if (!state.cells[fromKey].length) delete state.cells[fromKey];
+  if (!state.cells[toKey]) state.cells[toKey] = [];
+  state.cells[toKey].push(piece);
+  state.lastMove = { from: fromKey, to: toKey };
+  finishTurn(`${TYPE_MAP[piece.type].name} movida.`);
+  return true;
+}
+
+function renderBoard() {
+  boardEl.innerHTML = '';
+  const wLost = isQueenSurrounded('white');
+  const bLost = isQueenSurrounded('black');
+
+  const container = document.querySelector('#board-wrap');
+  const cw = (container.clientWidth || 640) / boardScale;
+  const ch = (container.clientHeight || 540) / boardScale;
+  const padX = HEX_W * 1.5;
+  const padY = HEX_H * 1.5;
+
+  // Calcula o intervalo exato de coordenadas axiais (q, r) visíveis na câmara atual
+  const minWorldX = -boardOffset.x - cw / 2 - padX;
+  const maxWorldX = -boardOffset.x + cw / 2 + padX;
+  const minWorldY = -boardOffset.y - ch / 2 - padY;
+  const maxWorldY = -boardOffset.y + ch / 2 + padY;
+
+  const qMin = Math.floor(minWorldX / (HEX_R * 1.5)) - 1;
+  const qMax = Math.ceil(maxWorldX / (HEX_R * 1.5)) + 1;
+
+  for (let q = qMin; q <= qMax; q++) {
+    const rOffset = q / 2;
+    const rMin = Math.floor(minWorldY / (HEX_R * Math.sqrt(3)) - rOffset) - 1;
+    const rMax = Math.ceil(maxWorldY / (HEX_R * Math.sqrt(3)) - rOffset) + 1;
+
+    for (let r = rMin; r <= rMax; r++) {
+      const k = key(q, r);
+      const { x: wx, y: wy } = axialToPixel(q, r);
+      const x = 320 + wx + boardOffset.x;
+      const y = 270 + wy + boardOffset.y;
+
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'hex';
+      el.dataset.key = k;
+      el.style.left = (x - 28) + 'px';
+      el.style.top = (y - 32.3) + 'px';
+
+      if (state.lastMove && (state.lastMove.from === k || state.lastMove.to === k)) {
+        el.classList.add('last-move');
+      }
+      if (state.selectedCell === k) el.classList.add('selected');
+      if (validTargets.has(k)) el.classList.add('valid-move');
+
+      const stack = state.cells[k];
+      if (stack && stack.length) {
+        el.classList.add('occupied');
+        const p = stack[stack.length - 1];
+        const pEl = document.createElement('div');
+        pEl.className = 'piece ' + p.side;
+        if (state.winner && p.type === 'queen') {
+          if (state.winner === 'draw') pEl.classList.add('queen-lost');
+          else if ((p.side === 'white' && wLost) || (p.side === 'black' && bLost)) pEl.classList.add('queen-lost');
+          else pEl.classList.add('queen-won');
+        }
+        pEl.textContent = TYPE_MAP[p.type].glyph;
+        if (stack.length > 1) {
+          const st = document.createElement('span');
+          st.className = 'stack';
+          st.textContent = stack.length;
+          pEl.appendChild(st);
+        }
+        el.appendChild(pEl);
+
+        el.addEventListener('pointerdown', (e) => {
+          if (state.winner) return;
+          if (p.side === state.turn && e.button === 0) {
+            startDrag(e, { kind: 'move', fromKey: k, side: p.side, typeId: p.type });
+          }
+        });
+      }
+
+      el.addEventListener('click', () => {
+        if (drag && drag.moved) return;
+        handleHexClick(k);
+      });
+
+      boardEl.appendChild(el);
+    }
+  }
+}
+
+function handleHexClick(k) {
+  if (state.winner) return;
+  const top = topPiece(k);
+
+  if (mode === 'move' && state.selectedCell) {
+    if (k === state.selectedCell) {
+      state.selectedCell = null;
+      mode = null;
+      adjustBoardViewport();
+      recomputeValid();
+      render();
+      return;
+    }
+    if (validTargets.has(k)) {
+      applyMove(state.selectedCell, k);
+      return;
+    }
+    if (top && top.side === state.turn) {
+      selectBoardPiece(k);
+      return;
+    }
+    triggerIllegal(k, 'Destino inválido para essa peça.');
+    return;
+  }
+
+  if (validTargets.has(k) && state.selectedType && mode === 'place') {
+    applyPlace(state.selectedType, k);
+    return;
+  }
+  if (top && top.side === state.turn) {
+    selectBoardPiece(k);
+    return;
+  }
+  if (mode === 'place' && state.selectedType) {
+    triggerIllegal(k, 'Não podes colocar a peça nesse hexágono.');
+  }
+}
+
+function selectBoardPiece(k) {
+  mode = 'move';
+  state.selectedCell = k;
+  const top = topPiece(k);
+  if (!queenOnBoard(state.turn)) {
+    validTargets = new Set();
+    document.querySelector('#message').textContent = 'Coloca a Abelha-Rainha antes de mover peças.';
+  } else if (!canLiftFrom(k)) {
+    validTargets = new Set();
+    triggerIllegal(k, 'Esta peça não pode sair — partiria a colmeia em dois!');
+  } else {
+    recomputeValid();
+    document.querySelector('#message').textContent =
+      validTargets.size
+        ? `${TYPE_MAP[top.type].name} selecionada. Toca ou arrasta para um ponto.`
+        : `${TYPE_MAP[top.type].name} sem movimentos legais agora.`;
+  }
+  render();
+}
+
+function renderPieces() {
+  const root = document.querySelector('#pieces');
+  root.innerHTML = '';
+  const turnSide = state.turn;
+  const forcedQueen = mustPlaceQueen(turnSide);
+
+  for (const t of TYPES) {
+    const n = state.inventory[turnSide][t.id];
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `piece-btn turn-${turnSide}` + (mode === 'place' && state.selectedType === t.id ? ' active' : '');
+    btn.disabled = !!state.winner || n === 0 || (forcedQueen && t.id !== 'queen');
+    btn.innerHTML = `<b>${t.glyph} ${t.name}</b><small>Disponíveis: ${n}</small>`;
+
+    btn.addEventListener('click', () => {
+      if (btn.disabled) return;
+      if (mode === 'place' && state.selectedType === t.id) {
+        mode = null;
+        state.selectedType = null;
+        adjustBoardViewport();
+        recomputeValid();
+        document.querySelector('#message').textContent = 'Seleção cancelada. Escolhe uma peça do tabuleiro ou do inventário.';
+      } else {
+        mode = 'place';
+        state.selectedType = t.id;
+        state.selectedCell = null;
+        recomputeValid();
+        document.querySelector('#message').textContent = isMobile
+          ? `${t.name} selecionada. Toca num ponto para colocar.`
+          : `${t.name} selecionada. Clica ou arrasta para um ponto.`;
+      }
+      render();
+    });
+
+    if (!isMobile) {
+      btn.addEventListener('pointerdown', (e) => {
+        if (btn.disabled || e.button !== 0) return;
+        startDrag(e, { kind: 'place', typeId: t.id, side: turnSide });
+      });
+    }
+
+    root.appendChild(btn);
+  }
+
+  const label = turnSide === 'white' ? 'Brancas' : 'Pretas';
+  document.querySelector('#side').textContent = label;
+  const turnEl = document.querySelector('#turn');
+  const pill = document.querySelector('#turn-pill');
+  const banner = document.querySelector('#gameover-banner');
+
+  if (state.winner) {
+    const txt = state.winner === 'draw'
+      ? 'Empate! Ambas as Rainhas ficaram rodeadas.'
+      : `Fim de jogo! Vitória das ${state.winner === 'white' ? 'Brancas' : 'Pretas'}!`;
+    turnEl.textContent = 'Partida terminada';
+    turnEl.className = 'status game-over';
+    pill.textContent = state.winner === 'draw' ? 'Empate' : `Vencedor: ${state.winner === 'white' ? 'Brancas' : 'Pretas'}`;
+    pill.className = 'turn-pill ' + (state.winner === 'black' ? 'black' : 'white');
+    banner.textContent = txt;
+    banner.className = 'banner-gameover show' + (state.winner === 'draw' ? ' draw' : '');
+  } else {
+    turnEl.textContent = 'Turno: ' + label;
+    turnEl.className = 'status';
+    pill.textContent = 'Turno: ' + label;
+    pill.className = 'turn-pill ' + turnSide;
+    banner.className = 'banner-gameover';
+  }
+}
+
+function startDrag(e, info) {
+  drag = { ...info, startX: e.clientX, startY: e.clientY, moved: false };
+}
+
+window.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  const dx = e.clientX - drag.startX;
+  const dy = e.clientY - drag.startY;
+  if (!drag.moved && Math.hypot(dx, dy) > 8) {
+    drag.moved = true;
+    if (drag.kind === 'move') {
+      mode = 'move';
+      state.selectedCell = drag.fromKey;
+    } else {
+      mode = 'place';
+      state.selectedType = drag.typeId;
+      state.selectedCell = null;
+    }
+    recomputeValid();
+    renderBoard();
+
+    ghostEl.className = 'piece ' + drag.side;
+    ghostEl.textContent = TYPE_MAP[drag.typeId].glyph;
+    ghostEl.style.display = 'grid';
+  }
+  if (drag.moved) {
+    ghostEl.style.left = e.clientX + 'px';
+    ghostEl.style.top = e.clientY + 'px';
+  }
+});
+
+window.addEventListener('pointerup', (e) => {
+  if (!drag) return;
+  const d = drag;
+  ghostEl.style.display = 'none';
+  if (d.moved) {
+    const elUnder = document.elementFromPoint(e.clientX, e.clientY);
+    const hex = elUnder ? elUnder.closest('.hex') : null;
+    if (hex) {
+      const targetKey = hex.dataset.key;
+      if (d.kind === 'move' && targetKey !== d.fromKey) {
+        applyMove(d.fromKey, targetKey);
+      } else if (d.kind === 'place') {
+        applyPlace(d.typeId, targetKey);
+      }
+    }
+    setTimeout(() => { drag = null; }, 20);
+  } else {
+    drag = null;
+  }
+});
+
+function render() {
+  renderBoard();
+  renderPieces();
+}
+
+document.querySelector('#reset').onclick = () => {
+  if (confirm('Reiniciar a partida?')) {
+    initState();
+    document.querySelector('#message').textContent = 'Partida reiniciada.';
+    render();
+  }
+};
+document.querySelector('#cancel').onclick = () => {
+  state.selectedCell = null;
+  state.selectedType = null;
+  mode = null;
+  adjustBoardViewport();
+  recomputeValid();
+  document.querySelector('#message').textContent = 'Seleção cancelada. Escolhe uma peça do tabuleiro ou do inventário.';
+  render();
+};
+
+initState();
+render();
+</script>
+</body>
+</html>
